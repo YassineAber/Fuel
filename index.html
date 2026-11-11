@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fuel</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Fuel">
+<meta name="theme-color" content="#f4f3ef">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+
+<style>
+:root{--bg:#f4f3ef;--card:#fff;--ink:#1d1d1b;--mute:#76746c;--line:#e4e2dc;--acc:#1f6f5c;--soft:#e3efe9;--hard:#b4532a}
+@media (prefers-color-scheme:dark){:root{--bg:#141413;--card:#1e1e1c;--ink:#efeee9;--mute:#a19f97;--line:#33322f;--acc:#5fbf9f;--soft:#1c2f29;--hard:#e48a5f}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif}
+button{font:inherit;cursor:pointer}
+.wrap{max-width:520px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset-bottom) + 24px)}
+.top{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.top button{border:0;background:none;font-size:24px;color:var(--mute);width:40px;height:40px}
+.top .d{font-weight:700;font-size:17px;min-width:96px;text-align:center}
+.nav{display:flex;align-items:center}
+.kc{text-align:right;font-size:12px;color:var(--mute);line-height:1.2}
+.kc b{font-size:18px;color:var(--ink);font-variant-numeric:tabular-nums}
+.kc small{display:block;font-size:11px}
+.kc.over b{color:var(--hard)}
+.cal{flex:0 0 auto;font-size:12px;color:var(--mute);padding-top:3px;font-variant-numeric:tabular-nums}
+.hardbtn{display:block;margin:0 auto 14px;border:1px solid var(--line);background:var(--card);color:var(--mute);border-radius:20px;padding:6px 14px;font-size:14px}
+.hardbtn.on{border-color:var(--hard);color:var(--hard);font-weight:600}
+.meal{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px 6px;margin-bottom:10px}
+.mh{display:flex;justify-content:space-between;align-items:baseline}
+.name{font-weight:700}
+.name em{font-style:normal;font-size:12px;color:var(--hard);margin-left:6px;font-weight:600}
+.count{font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
+.count.full{color:var(--acc);font-weight:600}
+.pills{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 2px}
+.pill{border:1px solid var(--line);background:var(--bg);color:var(--mute);border-radius:16px;padding:4px 11px;font-size:13px}
+.pill.on{border-color:var(--acc);background:var(--soft);color:var(--acc);font-weight:600}
+.item{display:flex;align-items:flex-start;gap:11px;padding:8px 0;border-top:1px solid var(--line)}
+.item:first-of-type{border-top:0}
+.box{flex:0 0 24px;height:24px;border-radius:50%;border:2px solid var(--line);background:transparent;display:grid;place-items:center;color:transparent;font-size:13px;padding:0;margin-top:1px}
+.item.done .box{background:var(--acc);border-color:var(--acc);color:#fff}
+.txt{flex:1;padding-top:2px}
+.item.done .lbl{color:var(--mute);text-decoration:line-through}
+.alts{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
+.alts .pill{font-size:12px;padding:3px 9px}
+.status{text-align:center;font-size:12px;color:var(--mute);margin-top:10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div class="nav">
+      <button id="prev" aria-label="Previous day">‹</button>
+      <div class="d" id="dlabel"></div>
+      <button id="next" aria-label="Next day">›</button>
+    </div>
+    <div class="kc"><b id="kc">0</b> kcal<small id="kct"></small></div>
+  </div>
+  <button class="hardbtn" id="hard">Hard session day</button>
+  <div id="list"></div>
+  <div class="status" id="status"></div>
+</div>
+<script>
+(() => {
+// A meal has one or more options (picked with pills). An item is a string,
+// or {alt:[...]} when one food can be swapped for another.
+const W = ["500 ml water",[0,0,0,0]];
+const PROT = {alt:[["FairLife bottle","1 FairLife protein bottle",[150,30,4,2.5]],
+        ["UF milk","500 ml ultrafiltered skim milk (Natrel Plus / FairLife carton)",[160,26,12,0]],
+        ["Protein shake","1 scoop (30 g) whey in water + ½ cup skim milk",[165,28,9,1.5]],
+        ["Greek yogurt","250 g plain Greek yogurt 0%",[145,25,9,0]],
+        ["Cottage cheese","200 g 1% cottage cheese",[145,23,6,2]]]};
+// Items: [label, [kcal, protein, carbs, fat]]  or  {alt:[[button, label, macros], ...]}
+const MEALS = [
+  {id:"breakfast",name:"Breakfast",opts:[{id:"a",items:[
+    ["250 g flavoured Greek yogurt 0%",[220,23,30,0]],
+    {alt:[["Granola","⅓ cup (30 g) granola (e.g. FourmiBionique)",[135,4,18,6]],
+          ["Muesli","⅓ cup (30 g) unsweetened muesli",[110,3,20,2]],
+          ["Oats","⅓ cup (30 g) rolled oats, soaked overnight in the yogurt",[115,4,20,2]],
+          ["Cheerios","1 cup (30 g) Cheerios",[115,4,22,2]],
+          ["Bran flakes","1 cup (35 g) bran flakes",[115,4,28,1]],
+          ["Toast","1 slice whole-grain toast",[110,5,19,1.5]]]},
+    ["½ cup berries",[30,0.5,7,0.2]],
+    {alt:[["Pumpkin seeds","1 tbsp (10 g) pumpkin seeds",[55,3,1,5]],
+          ["Hemp hearts","1 tbsp (10 g) hemp hearts",[55,3,0.5,5]],
+          ["Chia","1 tbsp (12 g) chia seeds",[58,2,5,3.7]],
+          ["Sunflower","1 tbsp (10 g) sunflower seeds",[58,2,2,5]],
+          ["Ground flax","1½ tbsp (10 g) ground flaxseed",[53,2,3,4]]]},
+    ["¼ cup juice + 5 g creatine + beta-alanine",[28,0,7,0]],
+    ["250–500 ml water",[0,0,0,0]]]}]},
+  {id:"am",name:"Morning snack",opts:[{id:"a",items:[
+    {alt:[["Cereal bar","1 cereal bar (MadeGood / HealthyCrunch / Henri)",[100,1,16,3.5]],
+          ["Nutri-Grain","1 Nutri-Grain bar (37 g)",[130,2,26,3.5]],
+          ["Fruit","1 large fruit (180 g, e.g. 1 large apple or banana)",[100,1,26,0.3]]]},
+    ["¼ cup (30 g) salted nuts",[180,6,6,16]],W]}],
+   hardOpts:[{id:"h",items:[
+    {alt:[["Cereal bar","1 cereal bar (MadeGood / HealthyCrunch / Henri)",[100,1,16,3.5]],
+          ["Nutri-Grain","1 Nutri-Grain bar (37 g)",[130,2,26,3.5]]]},
+    ["1 fresh fruit (150 g), instead of nuts",[80,1,20,0.3]],W]}]},
+  {id:"lunch",name:"Lunch",opts:[
+    {id:"smoothie",label:"Smoothie",items:[
+      ["1 scoop (30 g) protein powder",[120,24,3,1.5]],["2 cups fruit (about 300 g)",[150,2,37,0.5]],
+      ["250 ml unsweetened almond milk",[35,1,1,3]],["1 tbsp chia seeds or ground flax",[58,2,5,3.7]],["2 cups water",[0,0,0,0]]]},
+    {id:"fairlife",label:"Protein drink",items:[
+      PROT,["1 medium banana",[105,1,27,0.4]],
+      ["15 almonds (15 g)",[90,3,3,8]],["2 cups water",[0,0,0,0]]]},
+    {id:"sandwich",label:"Sandwich",items:[
+      ["2 slices BonMatin protein bread",[200,13,28,3]],
+      {alt:[["Chicken","45 g chicken breast",[75,14,0,1.6]],
+            ["Tuna","60 g tuna in water (about ½ small can)",[70,15,0,0.6]],
+            ["Turkey","50 g halal turkey breast",[70,13,1,1]],
+            ["Salmon","45 g canned salmon",[75,10,0,3.5]]]},
+      ["1 tbsp olive-oil mayo",[50,0,0.5,5]],["1 cup crudités",[30,1,6,0.2]],["2 cups water",[0,0,0,0]]]}]},
+  {id:"pm",name:"Afternoon snack",opts:[
+    {id:"fig",label:"Fig bar",items:[
+      ["1 pouch Nature's Bakery fig bar (2 bars, 57 g)",[200,3,38,4]],PROT,W]},
+    {id:"crackers",label:"Crackers",items:[
+      ["30 g whole-grain crackers",[130,3,21,4]],["1 unsweetened apple compote (113 g)",[50,0,12,0]],
+      ["3 slices (90 g) Allegro 4% cheese",[165,27,1,3.6]],W]}]},
+  {id:"pre",name:"Pre-session",hard:true,opts:[
+    {id:"bagel",label:"Bagel",items:[["1 plain bagel (~100 g)",[260,10,52,1.5]],["1 tbsp honey or jam",[60,0,16,0]]]},
+    {id:"rice",label:"Rice cakes",items:[["3 rice cakes",[105,2,22,0.8]],["1 tbsp honey",[64,0,17,0]],["1 medium banana",[105,1,27,0.4]]]},
+    {id:"toast",label:"Toast & jam",items:[["2 slices white toast",[150,5,28,2]],["2 tbsp jam",[100,0,26,0]],["½ banana",[53,0.6,13.5,0.2]]]},
+    {id:"muffin",label:"English muffin",items:[["1 English muffin",[130,5,26,1]],["1 tbsp jam or honey",[55,0,14,0]],["1 cup (250 ml) orange juice",[110,2,26,0.5]]]},
+    {id:"oatmeal",label:"Oatmeal",items:[["½ cup (40 g) quick oats, made with water",[150,5,27,3]],["1 medium banana",[105,1,27,0.4]],["1 tbsp honey",[64,0,17,0]]]},
+    {id:"dates",label:"Banana & dates",items:[["1 large banana",[120,1.5,31,0.4]],["2 Medjool dates",[133,0.9,36,0]]]},
+    {id:"bars",label:"Nutri-Grain",items:[["2 Nutri-Grain bars",[260,4,52,7]],["½ banana",[53,0.6,13.5,0.2]]]}]},
+  {id:"training",name:"Training",opts:[{id:"a",items:[["Water",[0,0,0,0]],
+    {alt:[["Gatorade","500 ml Gatorade",[120,0,30,0]],
+          ["Compote","2 fruit compote pouches (2 × 90 g)",[110,0,27,0]]]}]}]},
+  {id:"dinner",name:"Dinner",opts:[{id:"a",items:[
+    {alt:[["Brown rice","1 cup cooked brown rice",[218,5,46,1.6]],
+          ["Quinoa","1 cup cooked quinoa",[222,8,39,3.6]],
+          ["Baby potatoes","250 g baby potatoes (about 8)",[193,5,43,0.3]],
+          ["Sweet potato","250 g sweet potato (1 medium-large)",[215,4,50,0.3]],
+          ["WW pasta","1¼ cups cooked whole-wheat pasta",[218,9,46,1]]]},
+    {alt:[["Chicken","135 g chicken breast (cooked)",[223,42,0,4.8]],
+          ["White fish","170 g cod, tilapia or haddock (cooked)",[180,40,0,1.7]],
+          ["Lean beef","120 g lean halal beef, sirloin or 93% ground (cooked)",[222,34,0,9]],
+          ["Shrimp","180 g shrimp (cooked)",[178,43,0,0.5]],
+          ["Tofu","175 g extra-firm tofu",[250,27,5,14]]]},
+    ["2+ cups salad / vegetables",[50,3,10,0.5]],
+    ["Light vinaigrette (or 2 tsp oil + vinegar/lemon)",[80,0,0.5,9]],
+    {alt:[["Avocado","1 small avocado (about 100 g)",[160,2,9,15]],
+          ["Dark chocolate","30 g (3 squares) dark chocolate >70%",[170,2,13,13]],
+          ["Nuts / seeds","¼ cup (28 g) nuts or seeds",[165,6,5,14]]]},W]}],
+   hardExtra:[{alt:[["Rice","+ 1 extra cup cooked rice",[205,4,45,0.4]],
+                    ["Potatoes","+ 250 g extra potatoes",[193,5,43,0.3]]]}]},
+  {id:"evening",name:"Evening",opts:[{id:"a",items:[
+    ["⅓ cup (35 g) FarmGirl cereal (if hungry)",[150,6,13,9]],
+    ["1 cup (250 ml) ultrafiltered skim milk",[80,13,6,0]],
+    ["Magnesium (SynerMag)",[0,0,0,0]],["Zinc",[0,0,0,0]]]}]},
+];
+const TARGET = {easy:2200, hard:2700};
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2,"0");
+const keyOf = d => d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+const parseKey = k => { const [y,m,d]=k.split("-").map(Number); return new Date(y,m-1,d); };
+const addDays = (k,n) => { const d=parseKey(k); d.setDate(d.getDate()+n); return keyOf(d); };
+const today = () => keyOf(new Date());
+const mk = (tag, cls, text) => { const e=document.createElement(tag); if (cls) e.className=cls; if (text!=null) e.textContent=text; return e; };
+
+let days = {}, cur = today(), coll = null, timers = {};
+function getDay(k){ return days[k] || (days[k] = {date:k, hard:false, done:{}, sel:{}, alt:{}}); }
+function lsGet(){ try { return JSON.parse(localStorage.getItem("fuel:items")) || {}; } catch(e){ return {}; } }
+function lsSet(){ try { localStorage.setItem("fuel:items", JSON.stringify(days)); } catch(e){} }
+function save(k){
+  if (!coll){ lsSet(); return; }
+  clearTimeout(timers[k]);
+  timers[k] = setTimeout(() => {
+    coll.doc(k).set(JSON.parse(JSON.stringify(days[k])))
+      .then(() => { delete timers[k]; $("status").textContent = ""; })
+      .catch(() => { delete timers[k]; $("status").textContent = "Couldn't save. Check your connection."; });
+  }, 500);
+}
+const change = fn => { fn(getDay(cur)); save(cur); render(); };
+
+function render(){
+  const day = getDay(cur);
+  $("dlabel").textContent = cur===today() ? "Today" : parseKey(cur).toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"});
+  $("next").style.visibility = cur>=today() ? "hidden" : "visible";
+  $("hard").className = "hardbtn" + (day.hard ? " on" : "");
+  $("hard").textContent = day.hard ? "Hard session day ✓" : "Hard session day";
+  const list = $("list"); list.innerHTML = "";
+  let total = 0;
+
+  for (const m of MEALS){
+    if (m.hard && !day.hard) continue;
+    const opts = (day.hard && m.hardOpts) ? m.hardOpts : m.opts;
+    const opt = opts.find(o => o.id===day.sel[m.id]) || opts[0];
+    const items = opt.items.concat(day.hard && m.hardExtra ? m.hardExtra : []);
+
+    const card = mk("div","meal"), head = mk("div","mh"), name = mk("div","name",m.name);
+    if (m.hard) name.append(mk("em",null,"hard day"));
+    let n = 0; items.forEach((_,i) => { if (day.done[m.id+"|"+opt.id+"|"+i]) n++; });
+    head.append(name, mk("div","count"+(n===items.length?" full":""), n+"/"+items.length));
+    card.append(head);
+
+    if (opts.length > 1){
+      const pills = mk("div","pills");
+      for (const o of opts){
+        const b = mk("button","pill"+(o.id===opt.id?" on":""), o.label);
+        b.onclick = () => change(d => { d.sel[m.id] = o.id; });
+        pills.append(b);
+      }
+      card.append(pills);
+    }
+
+    items.forEach((it,i) => {
+      const key = m.id+"|"+opt.id+"|"+i, done = !!day.done[key];
+      const row = mk("div","item"+(done?" done":""));
+      const box = mk("button","box","✓"); box.setAttribute("aria-label","Done");
+      const txt = mk("div","txt");
+      const toggle = () => change(d => { d.done[key] = !done; });
+      box.onclick = toggle;
+      let macros;
+      if (Array.isArray(it)){
+        macros = it[1];
+        txt.append(mk("div","lbl",it[0])); txt.onclick = toggle;
+      } else {
+        const a = Math.min(day.alt[key] || 0, it.alt.length-1);
+        const choice = it.alt[a];
+        macros = choice[2];
+        const lbl = mk("div","lbl",choice[1]); lbl.onclick = toggle;
+        const alts = mk("div","alts");
+        it.alt.forEach(([short],j) => {
+          const b = mk("button","pill"+(j===a?" on":""), short);
+          b.onclick = e => { e.stopPropagation(); change(d => { d.alt[key] = j; }); };
+          alts.append(b);
+        });
+        txt.append(lbl, alts);
+      }
+      if (done) total += macros[0];
+      row.append(box, txt);
+      if (macros[0]) row.append(mk("div","cal",macros[0]));
+      card.append(row);
+    });
+    list.append(card);
+  }
+  const tgt = day.hard ? TARGET.hard : TARGET.easy;
+  $("kc").textContent = Math.round(total).toLocaleString();
+  $("kct").textContent = "of ~" + tgt.toLocaleString() + (day.hard ? " (hard day)" : " (easy day)");
+  $("kc").parentElement.className = "kc" + (total > tgt*1.08 ? " over" : "");
+}
+
+$("prev").onclick = () => { cur = addDays(cur,-1); render(); };
+$("next").onclick = () => { if (cur<today()){ cur = addDays(cur,1); render(); } };
+$("hard").onclick = () => change(d => { d.hard = !d.hard; });
+
+async function boot(){
+  render();
+  let db=null, user=null, id=null;
+  try { if (window.claude && claude.use) [db,user] = await Promise.all([claude.use("db"), claude.use("user")]); } catch(e){}
+  try { id = user ? await user.id() : null; } catch(e){}
+  if (!db || !id){ days = lsGet(); $("status").textContent = ""; render(); return; }
+  try { coll = db.collection("data/users/"+id); } catch(e){ days = lsGet(); render(); return; }
+  const t = setTimeout(() => { $("status").textContent = "Can't reach saved data yet."; }, 10000);
+  coll.orderBy("date","desc").limit(60).onSnapshot(snap => {
+    for (const d of snap.docs){
+      const b = d.data(); if (!b || !b.date || timers[d.id]) continue;
+      days[d.id] = { date:b.date, hard:!!(b.hard || b.type==="hard"),
+        done:Object.assign({}, b.done||{}), sel:Object.assign({}, b.sel||{}), alt:Object.assign({}, b.alt||{}) };
+    }
+    if (!snap.metadata.fromCache){ clearTimeout(t); if (!Object.keys(timers).length) $("status").textContent = ""; }
+    render();
+  }, () => { clearTimeout(t); $("status").textContent = "Sync stopped. Reopen to reconnect."; });
+}
+boot();
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
+})();
+</script>
+</body>
+</html>

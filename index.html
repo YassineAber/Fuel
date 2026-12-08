@@ -49,10 +49,40 @@ button{font:inherit;cursor:pointer}
 .alts{display:flex;flex-wrap:wrap;gap:5px;margin-top:5px}
 .alts .pill{font-size:12px;padding:3px 9px}
 .status{text-align:center;font-size:12px;color:var(--mute);margin-top:10px}
+.wrap{padding-bottom:calc(env(safe-area-inset-bottom) + 84px)}
+.hidden{display:none!important}
+.wt{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 14px;margin-bottom:10px}
+.wt label{flex:1;font-weight:700}
+.wt input,.goal input{font:inherit;font-size:17px;width:84px;text-align:right;border:1px solid var(--line);border-radius:10px;padding:6px 8px;background:var(--bg);color:var(--ink);font-variant-numeric:tabular-nums}
+.wt span{color:var(--mute);font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:10px}
+.h2{font-weight:700;margin-bottom:8px}
+.big{display:flex;gap:18px;margin-bottom:8px}
+.big div{font-size:12px;color:var(--mute)}
+.big b{display:block;font-size:20px;color:var(--ink);font-variant-numeric:tabular-nums}
+#chart svg text{font-size:10px;fill:var(--mute)}
+.legend{font-size:12px;color:var(--mute);margin-top:4px}
+.note{font-size:14px;border-radius:10px;padding:8px 10px;margin-top:8px}
+.note.ok{background:var(--soft);color:var(--acc)}
+.note.warn{background:color-mix(in srgb,var(--hard) 14%,transparent);color:var(--hard)}
+.note.info{background:var(--bg);color:var(--mute)}
+.goal{display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-top:1px solid var(--line)}
+.goal:first-of-type{border-top:0}
+.goal input[type=date]{width:auto;font-size:15px}
+.hrow{display:flex;justify-content:space-between;padding:7px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums;cursor:pointer}
+.hrow:first-child{border-top:0}
+.hrow .dd{flex:1}
+.hrow .dd em{font-style:normal;font-size:11px;color:var(--hard);margin-left:6px;font-weight:600}
+.hrow .w{width:64px;text-align:right}
+.hrow .a{width:64px;text-align:right;color:var(--mute)}
+.tabs{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:center;gap:8px;padding:8px 14px calc(env(safe-area-inset-bottom) + 8px);background:var(--bg);border-top:1px solid var(--line)}
+.tabs button{flex:1;max-width:246px;border:1px solid var(--line);background:var(--card);color:var(--mute);border-radius:12px;padding:9px 0;font-size:15px}
+.tabs button.on{border-color:var(--acc);background:var(--soft);color:var(--acc);font-weight:600}
 </style>
 </head>
 <body>
 <div class="wrap">
+ <section id="v-today">
   <div class="top">
     <div class="nav">
       <button id="prev" aria-label="Previous day">‹</button>
@@ -62,9 +92,31 @@ button{font:inherit;cursor:pointer}
     <div class="kc"><b id="kc">0</b> kcal<small id="kct"></small></div>
   </div>
   <button class="hardbtn" id="hard">Hard session day</button>
+  <div class="wt"><label for="weight">Morning weight</label><input id="weight" type="text" inputmode="decimal" placeholder="—" autocomplete="off"><span>kg</span></div>
   <div id="list"></div>
-  <div class="status" id="status"></div>
+ </section>
+ <section id="v-trend" class="hidden">
+  <div class="card">
+    <div class="h2">Weight trend</div>
+    <div class="big" id="big"></div>
+    <div id="chart"></div>
+    <div id="rate"></div>
+  </div>
+  <div class="card">
+    <div class="h2">Goal</div>
+    <div class="goal"><span>Target weight</span><span><input id="g-kg" type="text" inputmode="decimal"> kg</span></div>
+    <div class="goal"><span>By</span><input id="g-date" type="date"></div>
+    <div id="goalnote"></div>
+  </div>
+  <div class="card">
+    <div class="h2">Last 14 days</div>
+    <div class="hrow" style="cursor:default;color:var(--mute);font-size:12px"><span class="dd">Day</span><span class="w">Weight</span><span class="a">7-day avg</span></div>
+    <div id="hist"></div>
+  </div>
+ </section>
+ <div class="status" id="status"></div>
 </div>
+<nav class="tabs"><button id="tab-today" class="on">Today</button><button id="tab-trend">Trend &amp; history</button></nav>
 <script>
 (() => {
 // A meal has one or more options (picked with pills). An item is a string,
@@ -167,6 +219,9 @@ const mk = (tag, cls, text) => { const e=document.createElement(tag); if (cls) e
 
 let days = {}, cur = today(), coll = null, timers = {};
 function getDay(k){ return days[k] || (days[k] = {date:k, hard:false, done:{}, sel:{}, alt:{}}); }
+let goal = Object.assign({kg:82.5, date:"2027-03-08"}, (()=>{ try { return JSON.parse(localStorage.getItem("fuel:goal"))||{}; } catch(e){ return {}; } })());
+function saveGoal(){ try { localStorage.setItem("fuel:goal", JSON.stringify(goal)); } catch(e){} }
+let view = "today";
 function lsGet(){ try { return JSON.parse(localStorage.getItem("fuel:items")) || {}; } catch(e){ return {}; } }
 function lsSet(){ try { localStorage.setItem("fuel:items", JSON.stringify(days)); } catch(e){} }
 function save(k){
@@ -242,6 +297,9 @@ function render(){
     });
     list.append(card);
   }
+  const wi = $("weight");
+  if (document.activeElement !== wi) wi.value = typeof day.weight==="number" ? day.weight.toFixed(1) : "";
+  if (view==="trend") renderTrend();
   const tgt = day.hard ? TARGET.hard : TARGET.easy;
   $("kc").textContent = Math.round(total).toLocaleString();
   $("kct").textContent = "of ~" + tgt.toLocaleString() + (day.hard ? " (hard day)" : " (easy day)");
@@ -251,6 +309,94 @@ function render(){
 $("prev").onclick = () => { cur = addDays(cur,-1); render(); };
 $("next").onclick = () => { if (cur<today()){ cur = addDays(cur,1); render(); } };
 $("hard").onclick = () => change(d => { d.hard = !d.hard; });
+// ---------- weight trend ----------
+const fmtShort = k => parseKey(k).toLocaleDateString(undefined,{month:"short",day:"numeric"});
+const dayDiff = (a,b) => Math.round((parseKey(b)-parseKey(a))/864e5);
+function weights(){ return Object.keys(days).filter(k => typeof days[k].weight==="number").sort().map(k => [k, days[k].weight]); }
+function avg7(all, k){ const w = all.filter(([k2]) => k2<=k && k2>addDays(k,-7)).map(p=>p[1]); return w.length ? w.reduce((a,b)=>a+b,0)/w.length : null; }
+function note(box, cls, text){ box.append(mk("div","note "+cls,text)); }
+function renderTrend(){
+  const all = weights(), t = today();
+  const big = $("big"), box = $("chart"), rate = $("rate"), hist = $("hist"), gn = $("goalnote");
+  big.innerHTML = box.innerHTML = rate.innerHTML = hist.innerHTML = gn.innerHTML = "";
+  if (document.activeElement !== $("g-kg")) $("g-kg").value = goal.kg.toFixed(1);
+  if (document.activeElement !== $("g-date")) $("g-date").value = goal.date;
+
+  // last 14 days list
+  for (let i=0;i<14;i++){
+    const k = addDays(t,-i), d = days[k], w = d && typeof d.weight==="number" ? d.weight : null, a = avg7(all,k);
+    const r = mk("div","hrow"), dd = mk("span","dd", i===0 ? "Today" : parseKey(k).toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"}));
+    if (d && d.hard) dd.append(mk("em",null,"hard"));
+    r.append(dd, mk("span","w", w!=null ? w.toFixed(1) : "—"), mk("span","a", a!=null && all.some(([k2])=>k2<=k) ? a.toFixed(1) : "—"));
+    r.onclick = () => { cur = k; show("today"); };
+    hist.append(r);
+  }
+
+  if (!all.length){ note(box,"info","Log your morning weight on the Today tab (after the bathroom, before eating). The trend appears after a few days."); return; }
+  const first = all[0], last = all[all.length-1], nowAvg = avg7(all, last[0]);
+  const stat = (lbl,val) => { const e = mk("div",null,lbl); e.append(mk("b",null,val)); big.append(e); };
+  stat("7-day average", nowAvg.toFixed(1)+" kg");
+  const ch = nowAvg - first[1];
+  stat("Since "+fmtShort(first[0]), (ch>0?"+":"")+ch.toFixed(1)+" kg");
+  stat("To goal", Math.max(0, nowAvg-goal.kg).toFixed(1)+" kg");
+
+  // chart: last 8 weeks, plus goal pace line
+  const pts = all.filter(([k]) => k > addDays(t,-56));
+  if (pts.length >= 2){
+    const avg = pts.map(([k]) => [k, avg7(all,k)]);
+    const k0 = pts[0][0], k1 = pts[pts.length-1][0];
+    const paceAt = k => { const n = dayDiff(first[0], goal.date); return n>0 ? first[1] + (goal.kg-first[1])*dayDiff(first[0],k)/n : null; };
+    const pace = [k0,k1].map(k => [k, paceAt(k)]).filter(p => p[1]!=null);
+    const ys = pts.map(p=>p[1]).concat(pace.map(p=>p[1]));
+    let lo = Math.floor(Math.min(...ys)-0.3), hi = Math.ceil(Math.max(...ys)+0.3); if (hi-lo<2) hi = lo+2;
+    const W=520,H=180,L=30,R=8,Tp=8,B=20, span = Math.max(1, dayDiff(k0,k1));
+    const x = k => L+(W-L-R)*dayDiff(k0,k)/span, y = v => Tp+(H-Tp-B)*(1-(v-lo)/(hi-lo));
+    const ns="http://www.w3.org/2000/svg", svg=document.createElementNS(ns,"svg");
+    svg.setAttribute("viewBox",`0 0 ${W} ${H}`); svg.setAttribute("width","100%");
+    const el = (tg,a,txt) => { const e=document.createElementNS(ns,tg); for (const q in a) e.setAttribute(q,a[q]); if (txt!=null) e.textContent=txt; svg.append(e); return e; };
+    const step = (hi-lo)>5 ? 2 : 1;
+    for (let v=lo; v<=hi; v+=step){ el("line",{x1:L,x2:W-R,y1:y(v),y2:y(v),stroke:"currentColor","stroke-opacity":.12}); el("text",{x:L-5,y:y(v)+3,"text-anchor":"end"},v); }
+    el("text",{x:L,y:H-5},fmtShort(k0)); el("text",{x:W-R,y:H-5,"text-anchor":"end"},fmtShort(k1));
+    if (pace.length===2) el("line",{x1:x(pace[0][0]),y1:y(pace[0][1]),x2:x(pace[1][0]),y2:y(pace[1][1]),stroke:"var(--hard)","stroke-width":1.5,"stroke-dasharray":"5 4","stroke-opacity":.8});
+    for (const [k,v] of pts) el("circle",{cx:x(k),cy:y(v),r:2.8,fill:"currentColor","fill-opacity":.35});
+    el("path",{d:avg.map(([k,v],i)=>(i?"L":"M")+x(k).toFixed(1)+" "+y(v).toFixed(1)).join(" "),fill:"none",stroke:"var(--acc)","stroke-width":2.5,"stroke-linejoin":"round","stroke-linecap":"round"});
+    box.style.color = "var(--ink)"; box.append(svg);
+    box.append(mk("div","legend","Dots: daily weight · Green: 7-day average · Dashed: pace to goal"));
+  } else note(box,"info","One more weigh-in and the chart appears.");
+
+  // weekly rate: last 7 days vs the 7 before
+  const win = (a,b) => { const v = all.filter(([k]) => k>addDays(t,-a) && k<=addDays(t,-b)).map(p=>p[1]); return v.length>=3 ? v.reduce((s,n)=>s+n,0)/v.length : null; };
+  const now = win(7,0), before = win(14,7);
+  if (now!=null && before!=null){
+    const r = now-before, s = (r>0?"+":"")+r.toFixed(2)+" kg/week";
+    if (r < -0.6) note(rate,"warn",`${s}: faster than planned. Add carbs on hard days so training and recovery don't suffer.`);
+    else if (r <= -0.25) note(rate,"ok",`${s}: on track (aim for −0.3 to −0.6).`);
+    else note(rate,"info",`${s}: little change. Creatine water can hide fat loss for a few weeks; give it another week before changing anything.`);
+  } else note(rate,"info","Weekly rate appears after two weeks of weigh-ins (3+ per week).");
+
+  // goal pace
+  const left = dayDiff(t, goal.date);
+  if (left > 0){
+    const need = (nowAvg-goal.kg)/(left/7);
+    if (need <= 0) note(gn,"ok","You're at or below your target already.");
+    else note(gn, need>0.6 ? "warn" : "info", `Needs ${need.toFixed(2)} kg/week for the next ${Math.round(left/7)} weeks` + (need>0.6 ? ", faster than the 0.6 kg/week that keeps sessions sharp. Consider a later date or a higher target." : "."));
+  } else note(gn,"info","Pick a date in the future.");
+}
+function show(v){
+  view = v;
+  $("v-today").classList.toggle("hidden", v!=="today"); $("v-trend").classList.toggle("hidden", v!=="trend");
+  $("tab-today").className = v==="today" ? "on" : ""; $("tab-trend").className = v==="trend" ? "on" : "";
+  window.scrollTo(0,0); render();
+}
+$("tab-today").onclick = () => show("today");
+$("tab-trend").onclick = () => show("trend");
+$("weight").addEventListener("change", e => {
+  const v = parseFloat(String(e.target.value).replace(",","."));
+  change(d => { d.weight = isFinite(v) && v>30 && v<200 ? Math.round(v*10)/10 : null; });
+});
+$("g-kg").addEventListener("change", e => { const v = parseFloat(String(e.target.value).replace(",",".")); if (isFinite(v) && v>30 && v<200) goal.kg = Math.round(v*10)/10; saveGoal(); render(); });
+$("g-date").addEventListener("change", e => { if (/^\d{4}-\d\d-\d\d$/.test(e.target.value)) goal.date = e.target.value; saveGoal(); render(); });
+
 
 async function boot(){
   render();
@@ -264,7 +410,8 @@ async function boot(){
     for (const d of snap.docs){
       const b = d.data(); if (!b || !b.date || timers[d.id]) continue;
       days[d.id] = { date:b.date, hard:!!(b.hard || b.type==="hard"),
-        done:Object.assign({}, b.done||{}), sel:Object.assign({}, b.sel||{}), alt:Object.assign({}, b.alt||{}) };
+        done:Object.assign({}, b.done||{}), sel:Object.assign({}, b.sel||{}), alt:Object.assign({}, b.alt||{}),
+        weight: typeof b.weight==="number" ? b.weight : null };
     }
     if (!snap.metadata.fromCache){ clearTimeout(t); if (!Object.keys(timers).length) $("status").textContent = ""; }
     render();

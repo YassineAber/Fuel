@@ -75,6 +75,20 @@ button{font:inherit;cursor:pointer}
 .hrow .dd em{font-style:normal;font-size:11px;color:var(--hard);margin-left:6px;font-weight:600}
 .hrow .w{width:64px;text-align:right}
 .hrow .a{width:64px;text-align:right;color:var(--mute)}
+.side{flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-end;gap:5px}
+.swb{border:1px solid var(--line);background:var(--bg);color:var(--mute);border-radius:8px;width:32px;height:26px;padding:0;font-size:14px}
+.swtag{font-size:12px;color:var(--acc);font-weight:600;align-self:center;margin-right:2px}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:flex-end;justify-content:center;z-index:20}
+.sbox{background:var(--card);width:100%;max-width:520px;border-radius:16px 16px 0 0;padding:12px 16px calc(env(safe-area-inset-bottom) + 18px);max-height:88vh;overflow:auto}
+.sh{display:flex;justify-content:space-between;align-items:center}
+.sh button{border:0;background:none;font-size:18px;color:var(--mute);width:36px;height:36px}
+.sorig{font-size:14px;color:var(--mute);margin:0 0 6px}
+label.f{display:block;font-size:13px;color:var(--mute);margin:10px 0 4px}
+.sin{width:100%;font:inherit;border:1px solid var(--line);border-radius:10px;padding:9px 10px;background:var(--bg);color:var(--ink)}
+.go{width:100%;margin-top:12px;border:0;border-radius:12px;padding:11px;background:var(--acc);color:var(--card);font-weight:600}
+.go:disabled{opacity:.6}
+.sug{display:block;width:100%;text-align:left;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:12px;padding:10px 12px;margin-top:8px}
+.sug small{display:block;color:var(--mute);font-size:12px;margin-top:3px}
 .tabs{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:center;gap:8px;padding:8px 14px calc(env(safe-area-inset-bottom) + 8px);background:var(--bg);border-top:1px solid var(--line)}
 .tabs button{flex:1;max-width:246px;border:1px solid var(--line);background:var(--card);color:var(--mute);border-radius:12px;padding:9px 0;font-size:15px}
 .tabs button.on{border-color:var(--acc);background:var(--soft);color:var(--acc);font-weight:600}
@@ -116,6 +130,15 @@ button{font:inherit;cursor:pointer}
  </section>
  <div class="status" id="status"></div>
 </div>
+<div id="sheet" class="sheet hidden"><div class="sbox">
+  <div class="sh"><b>Swap a food</b><button id="s-close" aria-label="Close">✕</button></div>
+  <div id="s-orig" class="sorig"></div>
+  <div id="s-code" class="hidden"><label class="f" for="s-pass">Passcode (asked once)</label><input id="s-pass" class="sin" type="password" autocomplete="off"></div>
+  <label class="f" for="s-have">What do you have? (optional)</label>
+  <input id="s-have" class="sin" type="text" placeholder="e.g. lentils, eggs, pita" autocomplete="off" maxlength="200">
+  <button id="s-go" class="go">Suggest swaps</button>
+  <div id="s-out"></div>
+</div></div>
 <nav class="tabs"><button id="tab-today" class="on">Today</button><button id="tab-trend">Trend &amp; history</button></nav>
 <script>
 (() => {
@@ -208,6 +231,7 @@ const MEALS = [
     ["1 cup (250 ml) ultrafiltered skim milk",[80,13,6,0]],
     ["Magnesium (SynerMag)",[0,0,0,0]],["Zinc",[0,0,0,0]]]}]},
 ];
+const SWAP_URL = ""; // address of the Cloudflare swap server; the ⇄ buttons appear once it is set
 const TARGET = {easy:2200, hard:2700};
 const $ = id => document.getElementById(id);
 const pad = n => String(n).padStart(2,"0");
@@ -218,7 +242,7 @@ const today = () => keyOf(new Date());
 const mk = (tag, cls, text) => { const e=document.createElement(tag); if (cls) e.className=cls; if (text!=null) e.textContent=text; return e; };
 
 let days = {}, cur = today(), coll = null, timers = {};
-function getDay(k){ return days[k] || (days[k] = {date:k, hard:false, done:{}, sel:{}, alt:{}}); }
+function getDay(k){ return days[k] || (days[k] = {date:k, hard:false, done:{}, sel:{}, alt:{}, sw:{}}); }
 let goal = Object.assign({kg:82.5, date:"2027-03-08"}, (()=>{ try { return JSON.parse(localStorage.getItem("fuel:goal"))||{}; } catch(e){ return {}; } })());
 function saveGoal(){ try { localStorage.setItem("fuel:goal", JSON.stringify(goal)); } catch(e){} }
 let view = "today";
@@ -274,7 +298,17 @@ function render(){
       const toggle = () => change(d => { d.done[key] = !done; });
       box.onclick = toggle;
       let macros;
-      if (Array.isArray(it)){
+      const base = Array.isArray(it) ? [it[0], it[1]] : (() => { const c = it.alt[Math.min(day.alt[key]||0, it.alt.length-1)]; return [c[1], c[2]]; })();
+      const sw = day.sw && day.sw[key];
+      if (sw){
+        macros = sw.m;
+        const lbl = mk("div","lbl",sw.label); lbl.onclick = toggle;
+        const alts = mk("div","alts");
+        alts.append(mk("span","swtag","⇄ swapped"));
+        const u = mk("button","pill","Undo");
+        u.onclick = e => { e.stopPropagation(); change(d => { if (d.sw) delete d.sw[key]; }); };
+        alts.append(u); txt.append(lbl, alts);
+      } else if (Array.isArray(it)){
         macros = it[1];
         txt.append(mk("div","lbl",it[0])); txt.onclick = toggle;
       } else {
@@ -292,7 +326,16 @@ function render(){
       }
       if (done) total += macros[0];
       row.append(box, txt);
-      if (macros[0]) row.append(mk("div","cal",macros[0]));
+      if (base[1][0] || sw){
+        const side = mk("div","side");
+        side.append(mk("div","cal",Math.round(macros[0])));
+        if (SWAP_URL){
+          const sb = mk("button","swb","⇄"); sb.setAttribute("aria-label","Swap this food");
+          sb.onclick = e => { e.stopPropagation(); openSwap(m, key, base); };
+          side.append(sb);
+        }
+        row.append(side);
+      }
       card.append(row);
     });
     list.append(card);
@@ -382,6 +425,56 @@ function renderTrend(){
     else note(gn, need>0.6 ? "warn" : "info", `Needs ${need.toFixed(2)} kg/week for the next ${Math.round(left/7)} weeks` + (need>0.6 ? ", faster than the 0.6 kg/week that keeps sessions sharp. Consider a later date or a higher target." : "."));
   } else note(gn,"info","Pick a date in the future.");
 }
+
+// ---------- swap with Claude ----------
+const CODE_KEY = "fuel:swapcode";
+let swapCtx = null;
+function getCode(){ try { return localStorage.getItem(CODE_KEY) || ""; } catch(e){ return ""; } }
+function setCode(v){ try { v ? localStorage.setItem(CODE_KEY, v) : localStorage.removeItem(CODE_KEY); } catch(e){} }
+const fmtM = m => `${Math.round(m[0])} kcal · P ${Math.round(m[1])} g · C ${Math.round(m[2])} g · F ${Math.round(m[3])} g`;
+function openSwap(meal, key, base){
+  swapCtx = {meal, key, base, dayKey: cur};
+  $("s-orig").textContent = base[0] + " · " + fmtM(base[1]);
+  $("s-code").classList.toggle("hidden", !!getCode());
+  $("s-have").value = ""; $("s-out").innerHTML = "";
+  $("sheet").classList.remove("hidden");
+}
+function closeSwap(){ $("sheet").classList.add("hidden"); swapCtx = null; }
+$("s-close").onclick = closeSwap;
+$("sheet").onclick = e => { if (e.target.id === "sheet") closeSwap(); };
+$("s-go").onclick = async () => {
+  if (!swapCtx) return;
+  const out = $("s-out"), go = $("s-go"); out.innerHTML = "";
+  const typed = $("s-pass").value.trim(); if (typed) setCode(typed);
+  const code = getCode();
+  if (!code){ $("s-code").classList.remove("hidden"); out.append(mk("div","note info","Enter the passcode first.")); return; }
+  const ctx = swapCtx, label = ctx.base[0], m = ctx.base[1];
+  go.disabled = true; go.textContent = "Asking Claude…";
+  try {
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 30000);
+    const r = await fetch(SWAP_URL, {method:"POST", signal:ctl.signal,
+      headers:{"Content-Type":"application/json", "X-Passcode":code},
+      body: JSON.stringify({meal:ctx.meal.name, label, kcal:m[0], protein:m[1], carbs:m[2], fat:m[3], have:$("s-have").value.trim()})});
+    clearTimeout(to);
+    const data = await r.json().catch(() => ({}));
+    if (r.status === 401){ setCode(""); $("s-pass").value = ""; $("s-code").classList.remove("hidden"); throw new Error("Wrong passcode. Enter it again."); }
+    if (!r.ok) throw new Error(data.error || ("Error " + r.status));
+    const list = data.suggestions || [];
+    if (!list.length) throw new Error("No suggestions came back. Try again, or say what you have.");
+    $("s-code").classList.add("hidden"); $("s-pass").value = "";
+    if (swapCtx !== ctx) return;
+    for (const s of list){
+      const b = mk("button","sug",s.label);
+      b.append(mk("small",null, fmtM([s.kcal,s.protein,s.carbs,s.fat]) + (s.note ? " · " + s.note : "")));
+      b.onclick = () => { const d = getDay(ctx.dayKey); (d.sw || (d.sw = {}))[ctx.key] = {label:s.label, m:[s.kcal,s.protein,s.carbs,s.fat]}; save(ctx.dayKey); closeSwap(); render(); };
+      out.append(b);
+    }
+  } catch(e){
+    const net = e.name === "AbortError" ? "Claude took too long. Try again."
+      : (/fetch|network|load failed/i.test(e.message || "") ? "Can't reach the swap server. Check your connection." : e.message);
+    out.append(mk("div","note warn", net));
+  } finally { go.disabled = false; go.textContent = "Suggest swaps"; }
+};
 function show(v){
   view = v;
   $("v-today").classList.toggle("hidden", v!=="today"); $("v-trend").classList.toggle("hidden", v!=="trend");
@@ -410,7 +503,7 @@ async function boot(){
     for (const d of snap.docs){
       const b = d.data(); if (!b || !b.date || timers[d.id]) continue;
       days[d.id] = { date:b.date, hard:!!(b.hard || b.type==="hard"),
-        done:Object.assign({}, b.done||{}), sel:Object.assign({}, b.sel||{}), alt:Object.assign({}, b.alt||{}),
+        done:Object.assign({}, b.done||{}), sel:Object.assign({}, b.sel||{}), alt:Object.assign({}, b.alt||{}), sw:Object.assign({}, b.sw||{}),
         weight: typeof b.weight==="number" ? b.weight : null };
     }
     if (!snap.metadata.fromCache){ clearTimeout(t); if (!Object.keys(timers).length) $("status").textContent = ""; }
